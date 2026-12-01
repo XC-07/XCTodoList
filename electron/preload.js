@@ -22,6 +22,19 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return ipcRenderer.invoke("cfg-set", key, value);
   },
 
+  aiKeyStatus() {
+    return ipcRenderer.invoke("ai-key-status");
+  },
+  aiKeySet(value) {
+    return ipcRenderer.invoke("ai-key-set", value);
+  },
+  aiKeyClear() {
+    return ipcRenderer.invoke("ai-key-clear");
+  },
+  aiChat(input) {
+    return ipcRenderer.invoke("ai-chat", input);
+  },
+
   // 托盘菜单「新建任务」
   onTrayNewTask(cb) {
     ipcRenderer.on("tray-new-task", () => cb());
@@ -32,10 +45,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return ipcRenderer.sendSync("store-read");
   },
   storeWrite(json) {
-    ipcRenderer.send("store-write", json);
+    return ipcRenderer.invoke("store-write", json);
   },
   storeFlush(json) {
     return ipcRenderer.sendSync("store-write-sync", json);
+  },
+
+  // 系统标题栏深浅色：弹窗遮罩打开或深色主题时加深，避免顶部一条不变色
+  setChromeDark(dark) {
+    ipcRenderer.send("chrome-dark", dark);
   },
 
   // 华为账号 OAuth 登录（主进程内嵌授权窗 + PKCE 换 token）

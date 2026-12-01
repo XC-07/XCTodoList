@@ -34,6 +34,7 @@
     <!-- 第二行：筛选分段器 + 搜索 / 标签入口 -->
     <div class="filterbar">
       <nav class="seg" id="filters">
+        <span class="seg-pill" aria-hidden="true"></span>
         <button type="button" data-filter="all" class="active">全部 <span class="count">0</span></button>
         <button type="button" data-filter="active">未完成 <span class="count">0</span></button>
         <button type="button" data-filter="completed">已完成 <span class="count">0</span></button>
@@ -62,7 +63,6 @@
       </button>
     </div>
 
-    <div class="tag-chips hidden" id="tagChips"></div>
 
     <ul class="task-list" id="taskList"></ul>
 
@@ -74,12 +74,94 @@
     <button type="button" class="fab" id="addTaskBtn" title="新建任务" aria-label="新建任务">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     </button>
+    <button type="button" class="fab fab-ai" id="aiAssistantBtn" title="AI 助手" aria-label="AI 助手">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></svg>
+    </button>
   </div>
 
-  <!-- 新建 / 编辑任务弹窗 -->
+  <!-- 标签：筛选与管理合并在同一个悬浮窗内，通过视图切换 -->
+  <div class="modal-backdrop hidden" id="tagFilterModal" role="dialog" aria-modal="true" aria-label="标签">
+    <section class="modal tag-filter-modal" id="tagPanel">
+      <!-- 筛选视图头部 -->
+      <div class="tp-head" id="tagFilterHead">
+        <span class="tp-title">标签筛选</span>
+        <button type="button" class="tp-manage" id="tagManageBtn">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>管理
+        </button>
+        <button type="button" class="tp-close" id="tagPanelClose" aria-label="关闭标签">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <!-- 管理视图头部（默认隐藏） -->
+      <div class="tp-head hidden" id="tagManageHead">
+        <button type="button" class="tp-back" id="tagManageBack" aria-label="返回标签筛选">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <span class="tp-title">标签管理</span>
+        <span class="tp-sub">标签随任务保存</span>
+        <button type="button" class="tp-close" id="tagManageClose" aria-label="关闭标签管理">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <!-- 筛选视图主体 -->
+      <div class="tp-body" id="tagFilterBody">
+        <label class="tp-search">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="tagSearchInput" placeholder="搜索标签…" autocomplete="off">
+        </label>
+        <div class="tp-group" id="tagCommonGroup">
+          <div class="tp-group-label">常用</div>
+          <div class="tp-chips" id="tagCommonChips"></div>
+        </div>
+        <div class="tp-group" id="tagAllGroup">
+          <div class="tp-group-label">全部</div>
+          <div class="tp-chips" id="tagAllChips"></div>
+          <p class="tp-empty hidden" id="tagSearchEmpty">没有匹配的标签</p>
+          <button type="button" class="tp-more hidden" id="tagMoreBtn">展开全部</button>
+        </div>
+      </div>
+      <!-- 管理视图主体（默认隐藏）：操作窗固定在顶部，列表独立滚动 -->
+      <div class="tp-body manage-body hidden" id="tagManageBody">
+        <div class="tag-action-editor hidden" id="tagActionEditor">
+          <div class="tag-action-title" id="tagActionTitle"></div>
+          <div class="field" id="tagActionField">
+            <input id="tagActionInput" type="text" maxlength="30" autocomplete="off" aria-label="标签名称">
+            <select id="tagMergeTarget" class="hidden" aria-label="合并目标标签"></select>
+          </div>
+          <div class="tag-merge-targets hidden" id="tagMergeTargets" aria-label="选择合并目标标签"></div>
+          <div class="tag-action-buttons">
+            <button type="button" class="btn ghost" id="tagActionCancel">取消</button>
+            <button type="button" class="btn primary" id="tagActionConfirm">保存</button>
+          </div>
+        </div>
+        <div class="manage-list" id="tagManageList"></div>
+      </div>
+      <!-- 筛选视图底部 -->
+      <div class="tp-foot" id="tagFilterFoot">
+        <span id="tagSelectionText">已选 0 个标签</span>
+        <button type="button" id="tagClearBtn">清除筛选</button>
+      </div>
+      <!-- 管理视图底部（默认隐藏） -->
+      <div class="tp-foot hidden" id="tagManageFoot">
+        <span id="tagManageCount"></span>
+        <button type="button" id="tagManageDone">完成</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 任务编辑器：手动输入 / AI 助手由两个悬浮按钮分别进入 -->
   <div class="modal-backdrop hidden" id="taskModal" role="dialog" aria-modal="true">
-    <div class="modal">
-      <h2 class="modal-title" id="modalTitle">新建任务</h2>
+    <div class="modal task-compose-modal">
+      <div class="compose-head">
+        <div class="compose-heading">
+          <h2 class="modal-title" id="modalTitle">新建任务</h2>
+          <button type="button" class="icon-btn compose-close" id="closeComposerBtn" aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="compose-body">
+        <section class="compose-pane task-form-pane" id="manualPane" role="tabpanel" aria-label="手动输入任务">
       <form id="taskForm" novalidate>
         <div class="field">
           <label for="taskTitleInput">任务名称 <span class="required">*</span></label>
@@ -101,21 +183,35 @@
         </div>
         <div class="field-row">
           <div class="field">
-            <label for="taskPriorityInput">优先级</label>
-            <select id="taskPriorityInput">
-              <option value="none">无</option>
-              <option value="high">高</option>
-              <option value="medium">中</option>
-              <option value="low">低</option>
-            </select>
+            <label for="taskPriorityControl">优先级</label>
+            <div class="custom-select" id="prioritySelect">
+              <button type="button" class="custom-select-trigger" id="taskPriorityControl" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="priorityOptions">
+                <span class="custom-select-value">无</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button>
+              <div class="custom-select-menu" id="priorityOptions" role="listbox" aria-label="优先级" hidden>
+                <div class="custom-select-option" id="priorityOptionNone" role="option" data-value="none" aria-selected="true"><span class="option-dot"></span><span>无</span></div>
+                <div class="custom-select-option" id="priorityOptionHigh" role="option" data-value="high" aria-selected="false"><span class="option-dot priority-high"></span><span>高</span></div>
+                <div class="custom-select-option" id="priorityOptionMedium" role="option" data-value="medium" aria-selected="false"><span class="option-dot priority-medium"></span><span>中</span></div>
+                <div class="custom-select-option" id="priorityOptionLow" role="option" data-value="low" aria-selected="false"><span class="option-dot priority-low"></span><span>低</span></div>
+              </div>
+              <input type="hidden" id="taskPriorityInput" value="none">
+            </div>
           </div>
           <div class="field">
-            <label for="taskRepeatInput">重复</label>
-            <select id="taskRepeatInput">
-              <option value="none">不重复</option>
-              <option value="daily">每日</option>
-              <option value="weekly">每周</option>
-            </select>
+            <label for="taskRepeatControl">重复</label>
+            <div class="custom-select">
+              <button type="button" class="custom-select-trigger" id="taskRepeatControl" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="repeatOptions">
+                <span class="custom-select-value">不重复</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button>
+              <div class="custom-select-menu" id="repeatOptions" role="listbox" aria-label="重复" hidden>
+                <div class="custom-select-option" id="repeatOptionNone" role="option" data-value="none" aria-selected="true"><span>不重复</span></div>
+                <div class="custom-select-option" id="repeatOptionDaily" role="option" data-value="daily" aria-selected="false"><span>每日</span></div>
+                <div class="custom-select-option" id="repeatOptionWeekly" role="option" data-value="weekly" aria-selected="false"><span>每周</span></div>
+              </div>
+              <input type="hidden" id="taskRepeatInput" value="none">
+            </div>
           </div>
         </div>
         <div class="field hidden" id="repeatDaysField">
@@ -144,6 +240,39 @@
           <button type="submit" class="btn primary" id="submitBtn">创建</button>
         </div>
       </form>
+        </section>
+        <section class="compose-pane ai-pane hidden" id="naturalPane" role="tabpanel" aria-label="AI 自然语言助手">
+          <p class="ai-pane-hint">可以添加、修改、删除、完成任务，整理待办和标签；所有变更都会先预览。</p>
+          <div class="ai-messages" id="aiMessages">
+            <div class="msg-assistant">
+              <span class="ai-avatar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/></svg>
+              </span>
+              <div class="msg-bubble">你好，告诉我你想做什么，我来帮你安排任务。<br>例如：「下周五之前把报销单交了，加工作标签」</div>
+            </div>
+          </div>
+          <div class="ai-preview hidden" id="aiPreview" aria-live="polite">
+            <div class="ai-preview-head">
+              <span id="aiPreviewTitle">操作预览</span>
+              <span id="aiPreviewState">待解析</span>
+            </div>
+            <div class="ai-preview-summary" id="aiPreviewSummary">确认后才会写入并同步。</div>
+            <div class="ai-preview-list" id="aiPreviewList"></div>
+            <div class="ai-preview-actions">
+              <button type="button" class="btn ghost subtle" id="aiPreviewCancel">取消</button>
+              <button type="button" class="btn primary" id="aiPreviewConfirm" disabled>确认执行</button>
+            </div>
+          </div>
+          <div class="ai-composer">
+            <div class="ai-input-row">
+              <input type="text" id="aiInput" placeholder="输入一句话描述任务…" maxlength="500" autocomplete="off">
+              <button type="button" class="ai-send" id="aiSendBtn" aria-label="发送">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -171,6 +300,7 @@
           <span class="setting-desc">整体视觉风格，随时可切换</span>
         </div>
         <div class="seg style-seg" id="styleSeg">
+          <span class="seg-pill" aria-hidden="true"></span>
           <button type="button" data-style="things">极简</button>
           <button type="button" data-style="soft">柔和</button>
         </div>
@@ -201,13 +331,6 @@
           <option value="priority">按优先级</option>
           <option value="manual">自定义</option>
         </select>
-      </div>
-      <div class="setting-row action-row" id="clearDoneRow">
-        <span class="setting-text">
-          <span class="setting-name">清理已完成</span>
-          <span class="setting-desc">删除当前日期栏中已完成的任务</span>
-        </span>
-        <button type="button" class="btn ghost subtle" id="clearDoneBtn">清理 <span id="clearDoneCount"></span></button>
       </div>
       <div class="setting-row action-row">
         <span class="setting-text">
@@ -249,6 +372,13 @@
             </select>
           </div>
         </div>
+        <div class="setting-row device-id-row">
+          <span class="setting-text">
+            <span class="setting-name">设备标识</span>
+            <span class="setting-desc">点击复制</span>
+          </span>
+          <code class="device-id-value" id="deviceIdValue" title="点击复制">—</code>
+        </div>
       </div>
 
       <div class="setting-section">请谨慎操作</div>
@@ -264,6 +394,19 @@
 
       <div class="setting-changelog">
         <div class="changelog-title">更新日志</div>
+        <div class="changelog-entry">
+          <div class="changelog-head"><span class="cl-ver">v3.0.0</span><span class="cl-date">2026-12-01</span></div>
+          <ul>
+            <li>新增：AI 助手悬浮按钮——用一句话描述安排，自动规划新建/完成/删除/改期/改标签等操作，预览确认后执行</li>
+            <li>新增：远端改动动画——其他设备完成任务或调整顺序时，本端同步播放相同的完成与移动动画</li>
+            <li>改进：个人中心设备标识支持点击复制</li>
+            <li>修复：设置页每次打开都停在最底部的问题</li>
+            <li>修复：标签选择与管理面板的阴影分层显示问题</li>
+            <li>变更：同步数据结构调整——任务顺序改由一条独立的排序记录承载，不再逐条写入每条任务补丁里的排序字段（q）；本地 ord 仅作数组位置镜像</li>
+            <li>改进：同步核心独立成模块并补齐自动化测试，数据一致性更有保障</li>
+            <li>优化：内部代码清理（日历渲染合并、存档键表统一、移除死代码），功能不变</li>
+          </ul>
+        </div>
         <div class="changelog-entry">
           <div class="changelog-head"><span class="cl-ver">v2.1.0</span><span class="cl-date">2026-11-12</span></div>
           <ul>
@@ -328,7 +471,7 @@
           <ul>
             <li>修复：重复任务完成后不再生成下一期、任务凭空消失的问题</li>
             <li>改进：已完成的任务会保留在完成当天的栏目中</li>
-            <li>新增：标签筛选栏超过一行时可折叠，并支持多选筛选（任一命中）</li>
+            <li>新增：标签筛选栏超过一行时可折叠，并支持多选标签筛选</li>
             <li>调整：设置页各行版式对齐（文字靠左、控件靠右）</li>
           </ul>
         </div>
@@ -398,6 +541,7 @@
 
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="todo-core.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,17 +1,38 @@
 {
   "name": "todolist",
   "productName": "待办清单",
-  "version": "2.1.0",
-  "description": "按天日程的轻量待办清单（本地存储，零依赖 Web 内核 + Electron 壳）",
+  "version": "3.0.0",
+  "author": "XC TodoList",
+  "description": "按天日程的轻量待办清单（本地存储、云同步与桌面提醒）",
   "main": "electron/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "preview": "node server.js",
-    "dist": "electron-builder --win portable"
+    "test": "node --test",
+    "lint": "node --check app.js && node --check todo-core.js && node --check server.js && node --check electron/main.js && node --check electron/preload.js && node --check electron/storage.js && node --check electron/ai.js",
+    "dist": "electron-builder --win dir"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^26.15.3"
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1",
+    "@electron/asar": {
+      "minimatch": "3.1.5"
+    },
+    "glob": {
+      "minimatch": "3.1.5"
+    },
+    "filelist": {
+      "minimatch": "5.1.9"
+    },
+    "dir-compare": {
+      "minimatch": "3.1.5"
+    }
   },
   "build": {
     "appId": "com.todolist.desktop",
@@ -22,13 +43,14 @@
     "files": [
       "index.html",
       "app.js",
+      "todo-core.js",
       "style.css",
       "electron/**",
       "assets/**",
       "package.json"
     ],
     "win": {
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.ico",
       "target": [
         "portable"
       ]

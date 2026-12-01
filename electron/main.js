@@ -14,6 +14,8 @@ const {
   ipcMain,
   Notification,
   nativeImage,
+  nativeTheme,
+  safeStorage,
   session,
   shell,
 } = require("electron");
@@ -21,9 +23,14 @@ const path = require("path");
 const fs = require("fs");
 const http = require("http");
 const crypto = require("crypto");
+const { atomicWriteSync } = require("./storage");
+const { AI_KEY_FILE, aiKeyStatus, saveAiKey, clearAiKey, readAiKey, requestAiCompletion } = require("./ai");
+
+app.setName("待办清单");
 
 const ROOT = path.join(__dirname, "..");
 const CONFIG_FILE = path.join(app.getPath("userData"), "config.json");
+const AI_KEY_PATH = path.join(app.getPath("userData"), AI_KEY_FILE);
 
 /* ---------------- 配置持久化（主进程侧：关闭行为等） ---------------- */
 function loadConfig() {
@@ -37,9 +44,12 @@ function loadConfig() {
 
 function saveConfig(cfg) {
   try {
-    fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
-  } catch {}
+    atomicWriteSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
+    return true;
+  } catch (error) {
+    console.error("配置保存失败", error);
+    return false;
+  }
 }
 
 /* ---------------- 授权流程调试日志 ----------------
@@ -66,17 +76,12 @@ function readData() {
 
 function writeData(json) {
   try {
-    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-    const tmp = DATA_FILE + ".tmp";
-    fs.writeFileSync(tmp, json, "utf8");
-    try {
-      fs.renameSync(tmp, DATA_FILE);
-    } catch {
-      // rename 被占用时退回直接写
-      fs.rmSync(tmp, { force: true });
-      fs.writeFileSync(DATA_FILE, json, "utf8");
-    }
-  } catch {}
+    atomicWriteSync(DATA_FILE, json);
+    return true;
+  } catch (error) {
+    console.error("应用数据保存失败", error);
+    return false;
+  }
 }
 
 /* ---------------- 单实例锁 ---------------- */
@@ -102,7 +107,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 520,
     title: "待办清单",
-    icon: path.join(ROOT, "assets", "tray.png"),
+    icon: path.join(ROOT, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
     autoHideMenuBar: true, // 隐藏菜单栏（Alt 可临时唤出，便于开发调试）
     show: false,
     webPreferences: {
@@ -458,19 +463,48 @@ ipcMain.handle("google-login", () => googleLogin());
 ipcMain.on("store-read", (e) => {
   e.returnValue = readData();
 });
-ipcMain.on("store-write", (_e, json) => writeData(json));
+ipcMain.handle("store-write", (_e, json) => writeData(json));
 ipcMain.on("store-write-sync", (e, json) => {
-  writeData(json);
-  e.returnValue = true;
+  e.returnValue = writeData(json);
 });
 
-ipcMain.handle("cfg-get", () => loadConfig());
+ipcMain.handle("cfg-get", () => {
+  const cfg = loadConfig();
+  return { closeBehavior: cfg.closeBehavior };
+});
 
 ipcMain.handle("cfg-set", (_e, key, value) => {
+  if (key !== "closeBehavior" || !["tray", "quit"].includes(value)) return false;
   const cfg = loadConfig();
   cfg[key] = value;
-  saveConfig(cfg);
-  return true;
+  return saveConfig(cfg);
+});
+
+ipcMain.handle("ai-key-status", () => aiKeyStatus(safeStorage, AI_KEY_PATH));
+ipcMain.handle("ai-key-set", (_e, value) => {
+  try {
+    return { ok: true, ...saveAiKey(safeStorage, AI_KEY_PATH, value) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+ipcMain.handle("ai-key-clear", () => {
+  try {
+    clearAiKey(AI_KEY_PATH);
+    return { ok: true, configured: false };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+ipcMain.handle("ai-chat", async (_e, input) => {
+  try {
+    const apiKey = readAiKey(safeStorage, AI_KEY_PATH);
+    if (!apiKey) return { ok: false, error: "请先在设置中保存硅基流动 API Key" };
+    const content = await requestAiCompletion({ apiKey, input });
+    return { ok: true, content };
+  } catch (error) {
+    return { ok: false, error: error.message || "AI 请求失败" };
+  }
 });
 
 ipcMain.handle("app-version", () => ({
@@ -481,11 +515,17 @@ ipcMain.handle("app-version", () => ({
 }));
 
 // 桌面通知：是否发送由渲染层（通知开关）决定，主进程只管展示
+// 渲染层请求同步系统标题栏深浅色（弹窗遮罩/深色主题时变暗）
+ipcMain.on("chrome-dark", (_e, dark) => {
+  nativeTheme.themeSource = dark ? "dark" : "system";
+});
+
 ipcMain.on("notify", (_e, title, body) => {
   if (!Notification.isSupported()) return;
   const n = new Notification({
     title: String(title || "待办清单"),
     body: String(body || ""),
+    icon: path.join(ROOT, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
     silent: true,
   });
   n.on("click", () => showWindow());

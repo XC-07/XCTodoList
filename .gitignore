@@ -4,10 +4,13 @@ node_modules/
 
 # 打包产物（发布用 GitHub Releases 存放）
 release/
+release-fixed/
+release-installer/
 
 # 编辑器与系统杂项
 .vscode/
 *.log
+.tmp-*.js
 Thumbs.db
 .DS_Store
 
